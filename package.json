@@ -8,10 +8,10 @@
     "opencode-plugin",
     "sandbox"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/landstrip/opencode-landstrip.git"
+    "url": "git+https://github.com/landstrip/landstrip.git"
   },
   "files": [
     "index.ts",

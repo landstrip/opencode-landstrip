@@ -76,7 +76,7 @@ but they are not process-sandboxed by this plugin.
 
 ## License
 
-`opencode-landstrip` is licensed under `MIT`. See [LICENSE](LICENSE) for more
+`opencode-landstrip` is licensed under `Apache-2.0`. See [LICENSE](LICENSE) for more
 information.
 
 The bundled `@landstrip/landstrip` package is licensed separately as
