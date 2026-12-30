@@ -41,8 +41,8 @@ lists:
 3. Project file: `.opencode/sandbox.json`
 4. Plugin options
 
-Unknown fields are ignored. Open `/sandbox` to see their names and sources
-alongside host readiness. Invalid values for recognized fields stop execution.
+The plugin ignores unknown fields. `/sandbox` lists them and their sources.
+Invalid values for recognized fields stop execution.
 
 An absolute `XDG_CONFIG_HOME` replaces `~/.config`. The plugin creates the user
 file from the bundled policy on first use.
@@ -117,13 +117,15 @@ See [landstrip(1)] for policy rules.
 
 ## Check the package
 
-On macOS and Linux, the integration tests start OpenCode CLI 2.6.7 and exercise
-its shell API against local fixtures. Install `@opencode/cli@2.6.7` with
-lifecycle scripts enabled and put `opencode` on `PATH`. Bash, curl, and a
-working Seatbelt or container shield are required. The live shell fixtures do
-not run on Windows.
+On macOS and Linux, the integration tests exercise OpenCode's shell API with
+local fixtures. Install `@opencode/cli@2.6.7` with lifecycle scripts enabled and
+put `opencode` on `PATH`. The fixtures require Bash, curl and a working Seatbelt
+or container shield. The live shell fixtures do not run on Windows.
 
-From the repository root, run:
+`npm ci` installs the published Landstrip API and CLI from the lockfile. Keep
+optional dependencies enabled to install the native binary for your platform.
+
+Run these commands from the repository root:
 
 ```sh
 npm ci
@@ -132,9 +134,6 @@ npm run ci:lint
 npm run ci:check
 npm run ci:test
 ```
-
-`npm ci` installs the published Landstrip API and CLI from the lockfile. Keep
-optional dependencies enabled to install the native binary for your platform.
 
 ## License
 
