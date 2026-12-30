@@ -33,8 +33,8 @@ there.
 
 ## Configure the policy
 
-Later sources replace shield selections and scalar values, and extend policy
-lists:
+OpenCode reads these sources in order. Later sources replace shield selections
+and scalar values and extend policy lists:
 
 1. Bundled [`sandbox.json`](sandbox.json)
 2. User file: `~/.config/opencode/sandbox.json`
@@ -122,10 +122,8 @@ local fixtures. Install `@opencode/cli@2.6.7` with lifecycle scripts enabled and
 put `opencode` on `PATH`. The fixtures require Bash, curl and a working Seatbelt
 or container shield. The live shell fixtures do not run on Windows.
 
-`npm ci` installs the published Landstrip API and CLI from the lockfile. Keep
-optional dependencies enabled to install the native binary for your platform.
-
-Run these commands from the repository root:
+Run these commands from the repository root with optional dependencies enabled
+so npm installs the native binary for your platform:
 
 ```sh
 npm ci
