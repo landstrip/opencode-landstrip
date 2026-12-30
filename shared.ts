@@ -188,7 +188,7 @@ export class SandboxConfigStore {
 const REQUIRED_LANDSTRIP_VERSION = '0.17.0';
 const SUPPORTED_PLATFORMS = new Set<NodeJS.Platform>(['linux', 'darwin', 'win32']);
 
-type LandstripCheck = { ok: true; version: string } | { ok: false; reason: string };
+type LandstripCheck = { ok: true } | { ok: false; reason: string };
 
 export function createLandstripCheck(): () => LandstripCheck {
   let cached: LandstripCheck | undefined;
@@ -229,7 +229,7 @@ function checkLandstripInstallation(): LandstripCheck {
     };
   }
 
-  return { ok: true, version };
+  return { ok: true };
 }
 
 let _landstripBinaryPath: string | undefined;
