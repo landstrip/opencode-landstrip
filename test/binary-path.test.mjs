@@ -13,22 +13,18 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { describe } from 'node:test';
 
-const cliSource = new URL('../../landstrip-cli/', import.meta.url);
-const cliManifestPath = new URL('package.json', cliSource);
+const apiRequire = createRequire(import.meta.resolve('@landstrip/landstrip-api'));
+const cliManifestPath = apiRequire.resolve('@landstrip/landstrip/package.json');
+const cliSource = dirname(cliManifestPath);
 const cliManifest = JSON.parse(readFileSync(cliManifestPath, 'utf8'));
 const platformTarget = `${process.platform}-${process.arch}`;
 const platformName = `${cliManifest.name}-${platformTarget}`;
-const platformManifestPath = new URL(
-  `../../../npm/${platformTarget}/package.json`,
-  import.meta.url,
-);
-const platformSkip = existsSync(platformManifestPath)
-  ? false
-  : `No platform package for ${platformTarget}`;
+const platformManifestPath = createRequire(cliManifestPath).resolve(`${platformName}/package.json`);
 const binaryName = process.platform === 'win32' ? 'landstrip.exe' : 'landstrip';
 
 function cliFixture(t) {
@@ -37,8 +33,8 @@ function cliFixture(t) {
   const cliDir = join(root, 'node_modules', cliManifest.name);
   mkdirSync(cliDir, { recursive: true });
   copyFileSync(cliManifestPath, join(cliDir, 'package.json'));
-  cpSync(new URL('bin/', cliSource), join(cliDir, 'bin'), { recursive: true });
-  cpSync(new URL('lib/', cliSource), join(cliDir, 'lib'), { recursive: true });
+  cpSync(join(cliSource, 'bin'), join(cliDir, 'bin'), { recursive: true });
+  cpSync(join(cliSource, 'lib'), join(cliDir, 'lib'), { recursive: true });
   return {
     root,
     entry: join(cliDir, cliManifest.bin.landstrip),
@@ -103,7 +99,7 @@ function failureDiagnostic(fixture) {
   return stderr.trimEnd();
 }
 
-describe('npm CLI binary resolution', { skip: platformSkip }, () => {
+describe('npm CLI binary resolution', () => {
   test(`launches the official ${platformTarget} package`, (t) => {
     const fixture = cliFixture(t);
     const binary = copyNode(installPackage(fixture.platformDir));
