@@ -8,16 +8,21 @@
     "opencode-plugin",
     "sandbox"
   ],
+  "homepage": "https://github.com/landstrip/opencode-landstrip#readme",
+  "bugs": {
+    "url": "https://github.com/landstrip/opencode-landstrip/issues"
+  },
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/landstrip/landstrip.git"
+    "url": "git+https://github.com/landstrip/opencode-landstrip.git"
   },
   "files": [
     "index.ts",
     "tui.ts",
     "shared.ts",
     "README.md",
+    "ARTWORK.md",
     "screenshot.png",
     "sandbox.json"
   ],
@@ -38,12 +43,12 @@
     }
   },
   "scripts": {
-    "fmt": "oxfmt index.ts tui.ts shared.ts package.json tsconfig.json sandbox.json .oxfmtrc.json README.md test/*.mjs",
+    "fmt": "oxfmt index.ts tui.ts shared.ts package.json tsconfig.json sandbox.json .oxfmtrc.json .github/dependabot.yml README.md ARTWORK.md test/*.mjs",
     "lint": "oxlint index.ts tui.ts shared.ts",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
     "all": "npm run fmt && npm run lint && npm run check && npm test",
-    "ci:fmt": "oxfmt --check index.ts tui.ts shared.ts package.json tsconfig.json sandbox.json .oxfmtrc.json README.md test/*.mjs",
+    "ci:fmt": "oxfmt --check index.ts tui.ts shared.ts package.json tsconfig.json sandbox.json .oxfmtrc.json .github/dependabot.yml README.md ARTWORK.md test/*.mjs",
     "ci:lint": "npm run lint",
     "ci:check": "npm run check",
     "ci:test": "npm test"
