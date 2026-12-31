@@ -340,9 +340,8 @@ function evaluateToolPermissions(
   baseDirectory: string,
   interactive: boolean,
 ): SandboxPermissionDecision | undefined {
-  if (tool === 'shell') {
-    const commands = Array.isArray(args.commands) ? args.commands : [args.command];
-    for (const command of commands) {
+  if (tool === 'shell' && Array.isArray(args.commands)) {
+    for (const command of args.commands) {
       if (typeof command !== 'string') continue;
       const message = commandDenial(command, config);
       if (message) return { status: 'deny', kind: 'domain', message };
