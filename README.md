@@ -117,13 +117,12 @@ See [landstrip(1)] for policy rules.
 
 ## Check the package
 
-On macOS and Linux, the integration tests exercise OpenCode's shell API with
-local fixtures. Install `@opencode/cli@2.6.7` with lifecycle scripts enabled and
-put `opencode` on `PATH`. The fixtures require Bash, curl and a working Seatbelt
-or container shield. The live shell fixtures do not run on Windows.
+On macOS and Linux, install `@opencode/cli@2.6.7` with lifecycle scripts enabled
+and put `opencode` on `PATH`. The local shell API fixtures require Bash, curl
+and a working Seatbelt or container shield. They do not run on Windows.
 
-Run these commands from the repository root with optional dependencies enabled
-so npm installs the native binary for your platform:
+Run the checks from the repository root. Keep npm's optional dependencies
+enabled to install the native binary for your platform:
 
 ```sh
 npm ci
@@ -135,17 +134,16 @@ npm run ci:test
 
 ## Publish
 
-Configure npm trusted publishing for `landstrip/opencode-landstrip` and
-`publish-npm.yml`. No local npm login is required. Follow the [Orgwide guide] to
-prepare the release and push the signed tag.
+Follow the [Orgwide guide] for npm trusted publishing, signed tags and retries.
+Use `publish-npm.yml` in `landstrip/opencode-landstrip`.
 
 Run `make publish-check VERSION=X.Y.Z` to check existing uploads and verify the
 tarball and SHA-256 receipt in `.git/releases/X.Y.Z/`. Set `ASSETS` to use
 another directory.
 
 `make publish VERSION=X.Y.Z` verifies the tag on GitHub and stages a draft. The
-tagged workflow publishes with npm provenance. Retry with the same files. A
-checksum or provenance mismatch stops publication.
+tagged workflow publishes with npm provenance. Checksum or provenance mismatches
+stop publication.
 
 [Orgwide guide]: https://github.com/landstrip/orgwide/blob/main/landstrip.md
 
