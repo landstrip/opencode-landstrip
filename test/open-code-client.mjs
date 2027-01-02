@@ -25,7 +25,7 @@ async function waitFor(description, check) {
   }
 }
 
-export async function withOpenCode(t, { sandbox, launch, plugin = packageRoot }, run) {
+export async function withOpenCode(t, { sandbox, plugin = packageRoot }, run) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'opencode-landstrip-test-'));
   try {
     const configPath = join(root, 'opencode.json');
@@ -102,7 +102,6 @@ export async function withOpenCode(t, { sandbox, launch, plugin = packageRoot },
         const configDir = join(cwd, '.opencode');
         await mkdir(configDir, { recursive: true });
         await writeFile(join(configDir, 'sandbox.json'), JSON.stringify(sandbox));
-        if (launch) await writeFile(join(configDir, 'launch.json'), JSON.stringify(launch));
         const location = { directory: cwd };
 
         // The API can accept requests before the location's plugins are active.

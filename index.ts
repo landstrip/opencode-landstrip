@@ -28,6 +28,7 @@ import {
   buildLandstripPolicy,
   canonicalizePath,
   createDarwinLogTag,
+  deepMergeSandboxConfig,
   evaluateDomainAccess,
   evaluateReadAccess,
   evaluateWriteAccess,
@@ -36,9 +37,11 @@ import {
   extractNativeDeniedPath,
   findReportedSeatbeltDenial,
   formatMonitorEvent,
+  hostLimits,
   isDomainAllowed,
   isFilesystemDenial,
   isQuestion,
+  sandboxPlatform,
   sandboxShields,
   isRecord,
   monitorEvents,
@@ -61,6 +64,7 @@ import {
 interface ShellArgs {
   command?: unknown;
   description?: unknown;
+  timeout?: unknown;
 }
 
 interface WindowsShellLaunch {
@@ -88,8 +92,8 @@ interface BashSandboxState {
   readonly sessionID: string | undefined;
   readonly policyDir: string | undefined;
   readonly runArgs: readonly string[];
-  readonly shields: ReturnType<typeof sandboxShields>;
-  readonly filesystem: SandboxConfig['filesystem'];
+  readonly shielded: boolean;
+  readonly config: SandboxConfig;
   readonly proxy: ShellProxy | null;
   monitor: ShellMonitor;
   readonly darwinLogTag?: string | undefined;
@@ -103,7 +107,6 @@ interface ExpiredBashPreparation {
   readonly sessionID: string | undefined;
   readonly originalCommand: string;
   readonly config: SandboxConfig;
-  readonly settings: ReturnType<SandboxConfigStore['loadLaunch']>;
 }
 
 type BashWatch =
@@ -131,8 +134,7 @@ function estimateExpiredPreparationBytes(
   preparation: ExpiredBashPreparation,
 ): number {
   let bytes = 0;
-  // The config and launch snapshots are plain data. Count their content without
-  // allocating a serialized copy in the watchdog.
+  // Count plain data without allocating a serialized copy in the watchdog.
   function count(value: unknown): void {
     bytes += 8; // Fixed overhead per value or container.
     if (typeof value === 'string') {
@@ -151,6 +153,15 @@ function estimateExpiredPreparationBytes(
   count(command);
   if (bytes <= MAX_EXPIRED_HISTORY_BYTES) count(preparation);
   return bytes;
+}
+
+function withShellTimeout(config: SandboxConfig, timeout: unknown): SandboxConfig {
+  if (typeof timeout !== 'number' || !Number.isSafeInteger(timeout) || timeout <= 0) return config;
+  const limits = hostLimits(config);
+  if (limits?.timeoutMs !== undefined && limits.timeoutMs <= timeout) return config;
+  return deepMergeSandboxConfig(config, {
+    [sandboxPlatform()]: { limits: { timeoutMs: timeout } },
+  });
 }
 
 function commandDenial(command: string, config: SandboxConfig): string | undefined {
@@ -612,26 +623,38 @@ const plugin: Plugin.Plugin = {
       if (typeof inputCommand !== 'string') return;
       const normalizedSessionID = sessionID?.trim() || undefined;
 
-      const existing = activeBash.get(callID);
-      if (launch && existing) throw new Error('OpenCode shell has already been prepared');
+      const active = activeBash.get(callID);
+      if (launch && active) throw new Error('OpenCode shell has already been prepared');
+      const existing =
+        active &&
+        active.sessionID === normalizedSessionID &&
+        (inputCommand === active.originalCommand ||
+          inputCommand === active.initialCommand ||
+          inputCommand === active.wrappedCommand)
+          ? active
+          : undefined;
+      const expired = launch ? undefined : expiredByCommand.get(inputCommand);
+      const recovery = existing ?? (expired?.callID === callID ? expired : undefined);
+      const config = withShellTimeout(
+        recovery?.config ?? loadedConfig,
+        launch?.timeout ?? args.timeout,
+      );
+      // A shorter deadline at create.before requires a new policy from the original snapshot.
       if (
         existing &&
-        existing.sessionID === normalizedSessionID &&
-        (inputCommand === existing.originalCommand ||
-          inputCommand === existing.initialCommand ||
-          inputCommand === existing.wrappedCommand)
+        (!invocation || existing.watchdog?.phase === 'launch' || existing.config === config)
       ) {
         if (invocation) {
-          const { initialCommand, originalCommand, runArgs, filesystem } = existing;
+          const { initialCommand, originalCommand, runArgs } = existing;
           // Navigation can replace a TUI listener while the tool waits to launch.
           if (
             existing.watchdog?.phase === 'preparation' &&
-            existing.shields.length > 0 &&
+            existing.shielded &&
             process.platform === 'linux' &&
             normalizedSessionID
           ) {
             const headless = existing.monitor.kind === 'server' ? existing.monitor : undefined;
-            const monitor = await selectMonitor(normalizedSessionID, filesystem, headless);
+            const monitor = await selectMonitor(normalizedSessionID, config.filesystem, headless);
             if (activeBash.get(callID) === existing) {
               existing.monitor = monitor;
               if (headless && headless !== monitor) await headless.stop(false);
@@ -663,14 +686,11 @@ const plugin: Plugin.Plugin = {
         applyBashSandbox(args, existing, env);
         return;
       }
-      const expired = launch ? undefined : expiredByCommand.get(inputCommand);
-      const recovery = expired?.callID === callID ? expired : undefined;
-      if (existing || cleaningBash.has(callID)) {
+      if (active || cleaningBash.has(callID)) {
         await cleanupBash(callID);
         shellEventsAbort.signal.throwIfAborted();
       }
 
-      const config = recovery?.config ?? loadedConfig;
       let originalCommand = recovery?.originalCommand ?? inputCommand;
       if (!recovery && !launch && isGeneratedWrappedCommand(originalCommand)) {
         const original = extractOriginalCommand(originalCommand);
@@ -686,11 +706,10 @@ const plugin: Plugin.Plugin = {
       const { network } = config;
       const denial = shielded ? commandDenial(originalCommand, config) : undefined;
       if (denial) throw configStore.errorWithPaths(denial);
-      const settings = recovery?.settings ?? configStore.loadLaunch();
 
       const darwinLogTag =
         process.platform === 'darwin' && shielded
-          ? createDarwinLogTag('opencode-landstrip', config.macos?.logTag)
+          ? createDarwinLogTag('opencode-landstrip', config.apple?.logTag)
           : undefined;
       let proxy: ShellProxy | null = null;
       if (networkMode(config, shields) === 'proxied') {
@@ -713,6 +732,7 @@ const plugin: Plugin.Plugin = {
         if (shielded) {
           policy = writeLandstripPolicyFile(
             buildLandstripPolicy({
+              linux: config.linux,
               // The Node proxy evaluates domain rules.
               network: {
                 allowNetwork: network.allowNetwork,
@@ -721,10 +741,10 @@ const plugin: Plugin.Plugin = {
                 allowUnixSockets: network.allowUnixSockets,
               },
               filesystem: config.filesystem,
-              macos:
+              apple:
                 darwinLogTag !== undefined
-                  ? { ...config.macos, logTag: darwinLogTag }
-                  : config.macos,
+                  ? { ...config.apple, logTag: darwinLogTag }
+                  : config.apple,
               windows: config.windows,
               httpProxyPort: windowsShield === 'appcontainer' ? null : (proxy?.port ?? null),
             }),
@@ -734,9 +754,14 @@ const plugin: Plugin.Plugin = {
           monitor = await selectMonitor(normalizedSessionID, config.filesystem);
         } else {
           runArgs.push('--job-id', randomBytes(16).toString('hex'));
-        }
-        if (settings.resources || settings.supervision) {
-          runArgs.push('--launch', `json:${JSON.stringify(settings)}`);
+          const limits = hostLimits(config);
+          if (limits) {
+            policy = writeLandstripPolicyFile(
+              { [sandboxPlatform()]: { limits } },
+              'opencode-landstrip-',
+            );
+            runArgs.push('-p', policy.path);
+          }
         }
         shellEventsAbort.signal.throwIfAborted();
 
@@ -773,8 +798,8 @@ const plugin: Plugin.Plugin = {
           sessionID: normalizedSessionID,
           policyDir: policy?.dir,
           runArgs,
-          shields,
-          filesystem: config.filesystem,
+          shielded,
+          config,
           proxy,
           monitor,
           darwinLogTag,
@@ -803,7 +828,7 @@ const plugin: Plugin.Plugin = {
             // record so a delayed launch can rebuild with the same policy and session.
             watchShell(callID, state, {
               phase: 'preparation',
-              preparation: { callID, sessionID, originalCommand, config, settings },
+              preparation: { callID, sessionID, originalCommand, config },
             });
           }
         }
@@ -1048,7 +1073,7 @@ const plugin: Plugin.Plugin = {
       drainMonitor = true,
     ): Promise<void> {
       await cleanupBash(callID, drainMonitor);
-      if (state.shields.length === 0) return;
+      if (!state.shielded) return;
       const { monitor } = state;
       if (monitor.kind === 'tui') return;
       const summary = monitor.kind === 'server' ? monitor.summary : new MonitorSummary();

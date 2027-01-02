@@ -10,13 +10,13 @@ import { withOpenCode } from './open-code-client.mjs';
 const unixOnly = {
   skip: !['darwin', 'linux'].includes(process.platform) && 'Requires the Unix OpenCode harness',
 };
-const shieldsOff = { linux: { shields: [] }, macos: { shields: [] } };
+const shieldsOff = { linux: { shields: [] }, apple: { shields: [] } };
 
 const invalidConfigs = [
   ['null config', null],
   ['string config', 'string'],
   ['number config', 42],
-  ['resources belong in launch.json', { resources: { pids: 10 } }],
+  ['non-numeric linux.limits.pids', { linux: { limits: { pids: 'many' } } }],
   ['non-boolean network.allowNetwork', { network: { allowNetwork: 'yes' } }],
   ['non-array filesystem.denyRead', { filesystem: { denyRead: 'notes' } }],
   ['non-string filesystem.denyRead entry', { filesystem: { denyRead: [123] } }],
@@ -25,6 +25,8 @@ const invalidConfigs = [
   ['duplicate linux.shields entry', { linux: { shields: ['container', 'container'] } }],
   ['unrecognized linux.shields entry', { linux: { shields: ['container', 'seatbelt'] } }],
   ['null linux.shields', { linux: { shields: null } }],
+  ['unknown macos section', { macos: { shields: [] } }],
+  ['unrecognized apple.shields entry', { apple: { shields: ['container'] } }],
   ['incompatible windows.shields', { windows: { shields: ['appcontainer', 'restricted-user'] } }],
   ['unrecognized windows.appContainerMode', { windows: { appContainerMode: 'invalid' } }],
 ];
@@ -62,21 +64,24 @@ test(
   'OpenCode accepts extra sandbox fields and replaces the default shields',
   unixOnly,
   async (t) => {
+    const limits = { timeoutMs: 4_000, graceMs: 500 };
     const sandbox = {
       unknownField: true,
       shell: { readAccess: 'policy', unknown: true },
       network: { allowNetwork: false, allowedDomains: [], unknown: true },
       filesystem: { denyRead: ['drafts'], allowWrite: [], unknown: true },
-      linux: { ...shieldsOff.linux, unknown: true },
-      macos: { ...shieldsOff.macos, unknown: true },
+      linux: { ...shieldsOff.linux, limits, unknown: true },
+      apple: { ...shieldsOff.apple, limits, unknown: true },
       windows: { shields: ['restricted-user'], unknown: true },
     };
     await withOpenCode(t, { sandbox }, async ({ shell }) => {
-      const job = await shell('printf managed');
+      const job = await shell('cat ../tmp/opencode-landstrip-*/policy.json');
       assert.equal(job.exit, 0, job.output);
-      assert.equal(job.output, 'managed');
+      const host = process.platform === 'darwin' ? 'apple' : 'linux';
+      assert.deepEqual(JSON.parse(job.output), { [host]: { limits } });
       const args = parseShell(job.command);
       assert.ok(args.includes('--job-id'), job.command);
+      assert.ok(args.includes('-p'), job.command);
       assert.ok(!args.includes('--shield'), job.command);
     });
   },

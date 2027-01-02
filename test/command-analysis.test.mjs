@@ -71,7 +71,7 @@ test(
 for (const [violation, sandbox, options] of [
   [
     'invalidMachLookup',
-    { macos: { allowMachLookup: [''] } },
+    { apple: { allowMachLookup: [''] } },
     { skip: process.platform !== 'darwin' },
   ],
   ['globTooLong', { filesystem: { denyWrite: [`${'a'.repeat(4096)}*`] } }, unixOnly],

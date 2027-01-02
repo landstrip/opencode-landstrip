@@ -22,7 +22,7 @@ import {
 import {
   type SandboxConfig,
   type HostReadiness,
-  type LaunchInspection,
+  type LimitsInspection,
   type ShieldSelection,
   evaluateReadAccess,
   evaluateWriteAccess,
@@ -712,11 +712,20 @@ const tui: TuiPlugin.Definition = {
     });
 
     const [landstripOpen, setLandstripOpen] = createSignal(false);
-    const [launch, setLaunch] = createSignal<LaunchInspection>();
+    const [limits, setLimits] = createSignal<LimitsInspection>();
     const [shieldChoice, setShieldChoice] = createSignal(0);
     const [confirmingEmpty, setConfirmingEmpty] = createSignal(false);
     const [sandboxRevision, setSandboxRevision] = createSignal(0);
     const [interactive, setInteractive] = createSignal<boolean>();
+    // A malformed sandbox.json must not prevent opening the limits inspector.
+    const inspectConfig = (ignored?: string[]) => {
+      try {
+        const config = configStore.load(ignored);
+        return { config, shields: sandboxShields(config) };
+      } catch (error) {
+        return { error: String(error) };
+      }
+    };
     const [hostReadiness, setHostReadiness] = createSignal<{
       selection: string;
       result?: HostReadiness;
@@ -741,15 +750,15 @@ const tui: TuiPlugin.Definition = {
       popLandstripMode = undefined;
       setConfirmingEmpty(false);
       setLandstripOpen(false);
-      setLaunch(undefined);
+      setLimits(undefined);
     };
     const moveShieldChoice = (step: number) => {
-      if (launch() || shieldsManagedByOptions) return;
+      if (limits() || shieldsManagedByOptions) return;
       setConfirmingEmpty(false);
       setShieldChoice((index) => (index + step + shieldChoices.length) % shieldChoices.length);
     };
     const applyShields = () => {
-      if (launch() || shieldsManagedByOptions) return;
+      if (limits() || shieldsManagedByOptions) return;
       const shields = shieldChoices[shieldChoice()]!;
       if (shields.length === 0 && !confirmingEmpty()) {
         setConfirmingEmpty(true);
@@ -787,18 +796,23 @@ const tui: TuiPlugin.Definition = {
           { id: 'landstrip-shields-next', bind: 'right', run: () => moveShieldChoice(1) },
           { id: 'landstrip-shields-apply', bind: 'return', run: applyShields },
           {
-            id: 'landstrip-launch',
+            id: 'landstrip-limits',
             bind: 'tab',
             run: () => {
-              if (!confirmingEmpty()) setLaunch(launch() ? undefined : configStore.inspectLaunch());
+              if (!confirmingEmpty()) setLimits(limits() ? undefined : configStore.inspectLimits());
             },
           },
           {
             id: 'landstrip-refresh-host',
             bind: 'r',
             run: () => {
-              if (launch()) setLaunch(configStore.inspectLaunch());
-              else if (!confirmingEmpty()) refreshReadiness(sandboxShields(configStore.load()));
+              if (confirmingEmpty()) return;
+              setSandboxRevision((revision) => revision + 1);
+              if (limits()) setLimits(configStore.inspectLimits());
+              else {
+                const { shields } = inspectConfig();
+                if (shields) refreshReadiness(shields);
+              }
             },
           },
           { id: 'landstrip-cancel', bind: 'escape', run: cancelLandstrip },
@@ -819,15 +833,14 @@ const tui: TuiPlugin.Definition = {
       return Portal({
         get children() {
           if (!landstripOpen()) return null;
-          const inspection = launch();
+          const inspection = limits();
           sandboxRevision();
           const ignored = [...ignoredOptions];
-          const config = configStore.load(ignored);
-          const shields = sandboxShields(config);
-          const network = networkMode(config, shields);
-          const target = configStore.target();
+          const { config, shields, error } = inspectConfig(ignored);
+          const network = config && shields && networkMode(config, shields);
+          const target = config && configStore.target();
           const snapshot = hostReadiness();
-          const checked = snapshot?.selection === shields.join(' ');
+          const checked = snapshot?.selection === shields?.join(' ');
           const readiness = checked ? snapshot?.result : undefined;
           const hostStatus = !checked
             ? 'Not checked'
@@ -839,7 +852,11 @@ const tui: TuiPlugin.Definition = {
                   ? 'Unavailable'
                   : 'Check failed';
           const values = (items: readonly string[]) => items.join(', ') || 'none';
-          const status = shields.length > 0 ? 'Shields selected' : 'OFF';
+          const status = !shields
+            ? 'Invalid policy'
+            : shields.length > 0
+              ? 'Shields selected'
+              : 'No shields';
           return jsxs('box', {
             position: 'absolute',
             zIndex: 4000,
@@ -864,18 +881,18 @@ const tui: TuiPlugin.Definition = {
                 children: [
                   jsx('text', {
                     fg: theme.primary,
-                    children: inspection ? 'Sandbox · Launch' : 'Sandbox',
+                    children: inspection ? 'Sandbox · Limits' : 'Sandbox',
                   }),
                   jsx('text', {
-                    fg: shields.length > 0 ? theme.primary : theme.warning,
+                    fg: shields?.length ? theme.primary : theme.warning,
                     children: status,
                   }),
                 ],
               }),
-              ...(inspection
-                ? 'error' in inspection
-                  ? [row('Invalid launch', inspection.error)]
-                  : inspection.rows.map(([label, value]) => row(label, value))
+              ...(inspection || !config || !shields || !target
+                ? inspection && 'rows' in inspection
+                  ? inspection.rows.map(([label, value]) => row(label, value))
+                  : [row('Invalid policy', inspection?.error ?? error!)]
                 : [
                     row('Host readiness', hostStatus),
                     readiness && readiness.status !== 'ready'
@@ -926,8 +943,8 @@ const tui: TuiPlugin.Definition = {
                   : confirmingEmpty()
                     ? 'Run without shields? Landstrip still manages commands. Enter confirm · Esc cancel'
                     : shieldsManagedByOptions
-                      ? 'Shields set by plugin options · Tab launch · R refresh host · Esc close'
-                      : '←/→ shields · Enter apply · Tab launch · R refresh host · Esc close',
+                      ? 'Shields set by plugin options · Tab limits · R refresh host · Esc close'
+                      : '←/→ shields · Enter apply · Tab limits · R refresh host · Esc close',
               }),
             ],
           });
@@ -949,15 +966,15 @@ const tui: TuiPlugin.Definition = {
     const showLandstrip = () => {
       if (landstripOpen()) return;
       void refreshInteractive();
-      const shields = sandboxShields(configStore.load());
-      const current = shields.join(',');
+      const { shields } = inspectConfig();
+      const current = shields?.join(',');
       setShieldChoice(
         Math.max(
           0,
           shieldChoices.findIndex((choice) => choice.join(',') === current),
         ),
       );
-      refreshReadiness(shields);
+      if (shields) refreshReadiness(shields);
       setLandstripOpen(true);
       popLandstripMode = context.keymap.mode.push('modal');
     };
@@ -980,13 +997,14 @@ const tui: TuiPlugin.Definition = {
     // Persistent status badge in the prompt area.
     const statusBadge = () => {
       sandboxRevision();
-      const config = configStore.load();
+      const { config, shields } = inspectConfig();
       const theme = resolveThemeColors(context.theme);
 
       if (!installation.ok) {
         return jsx('text', { fg: theme.error, children: 'sandbox · broken installation' });
       }
-      const shields = sandboxShields(config);
+      if (!config || !shields)
+        return jsx('text', { fg: theme.error, children: 'sandbox · invalid policy' });
       if (!shields.length) {
         return jsx('text', { fg: theme.textMuted, children: 'sandbox · no shields' });
       }

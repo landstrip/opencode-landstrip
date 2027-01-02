@@ -31,8 +31,16 @@ test(
         allowedDomains: ['example.org'],
         deniedDomains: ['blocked.example.org'],
       },
-      macos: { allowPty: true, allowMachLookup: ['com.example.project'] },
-      windows: { allowLoopback: true },
+      linux: { limits: { timeoutMs: 30_000, graceMs: 1000 } },
+      apple: {
+        limits: { timeoutMs: 30_000, graceMs: 1000 },
+        allowPty: true,
+        allowMachLookup: ['com.example.project'],
+      },
+      windows: {
+        limits: { memory: '2G', cpu: 0.5, pids: 64, timeoutMs: 30_000 },
+        allowLoopback: true,
+      },
     };
     await withOpenCode(t, { sandbox }, async ({ client, location, cwd }) => {
       const configDir = join(dirname(cwd), 'config', 'opencode');
@@ -41,8 +49,14 @@ test(
         join(configDir, 'sandbox.json'),
         JSON.stringify({
           filesystem: { denyWriteAlways: ['history', 'archive'] },
+          linux: { limits: { timeoutMs: 60_000, graceMs: 500 } },
           network: { allowNetwork: true, allowLocalBinding: true },
-          macos: { allowPty: false, allowTrustd: true, allowMachLookup: ['com.example.user'] },
+          apple: {
+            limits: { timeoutMs: 60_000, graceMs: 500 },
+            allowPty: false,
+            allowTrustd: true,
+            allowMachLookup: ['com.example.user'],
+          },
           windows: { appContainerMode: 'standard', allowLoopback: false },
         }),
       );
@@ -74,7 +88,11 @@ test(
 
         const text = await readFile(path, 'utf8');
         assert.ok(text.endsWith('\n'));
-        const { filesystem, network, macos, windows } = JSON.parse(text);
+        const policy = JSON.parse(text);
+        const { filesystem, network, apple, windows } = policy;
+        assert.ok(!('limits' in policy));
+        const host = process.platform === 'darwin' ? apple : policy.linux;
+        assert.deepEqual(host.limits, { timeoutMs: 10_000, graceMs: 500 });
         assert.deepEqual(filesystem.denyWriteAlways, ['history', 'archive', 'incoming']);
         assert.ok(filesystem.allowRead.includes('docs'));
         assert.ok(filesystem.allowWrite.includes('dist'));
@@ -89,10 +107,10 @@ test(
             network.httpProxyPort <= 65535,
           'Expected an assigned HTTP proxy port',
         );
-        assert.equal(macos.allowPty, true);
-        assert.equal(macos.allowTrustd, true);
-        assert.equal(macos.allowAppleEvents, false);
-        assert.deepEqual(macos.allowMachLookup, ['com.example.user', 'com.example.project']);
+        assert.equal(apple.allowPty, true);
+        assert.equal(apple.allowTrustd, true);
+        assert.equal(apple.allowAppleEvents, false);
+        assert.deepEqual(apple.allowMachLookup, ['com.example.user', 'com.example.project']);
         assert.equal(windows.appContainerMode, 'standard');
         assert.equal(windows.allowLoopback, true);
 

@@ -29,11 +29,11 @@ const unixOnly = {
 };
 const sandbox = {
   linux: { shields: ['container'] },
-  macos: { shields: ['seatbelt'] },
+  apple: { shields: ['seatbelt'] },
   filesystem: { allowRead: ['.'], allowWrite: ['.'] },
   network: { allowNetwork: false },
 };
-const unshielded = { linux: { shields: [] }, macos: { shields: [] } };
+const unshielded = { linux: { shields: [] }, apple: { shields: [] } };
 
 async function externalPlugin(t) {
   const plugin = await mkdtemp(join(await realpath(tmpdir()), 'opencode-landstrip-package-'));
@@ -120,9 +120,10 @@ test(
       {
         sandbox: {
           ...sandbox,
+          linux: { ...sandbox.linux, limits: { timeoutMs: 30_000, memory: '2G' } },
+          apple: { ...sandbox.apple, limits: { timeoutMs: 30_000 } },
           filesystem: { ...sandbox.filesystem, denyRead: ['protected'], denyWrite: ['protected'] },
         },
-        launch: { supervision: { timeoutMs: 30_000 }, resources: { memory: '2G' } },
       },
       async ({ cwd, shell }) => {
         const path = 'protected/fixture.txt';
@@ -139,12 +140,8 @@ test(
           );
           assert.ok(!job.output.includes(fixture));
           const args = landstripArgs(job, command);
-          const launch = args[args.indexOf('--launch') + 1];
-          assert.match(launch, /^json:/);
-          assert.deepEqual(JSON.parse(launch.slice(5)), {
-            supervision: { timeoutMs: 30_000 },
-            resources: { memory: 2_147_483_648 },
-          });
+          assert.deepEqual(args.slice(1, 6), ['--shield', shield, '--policy-root', cwd, '-p']);
+          assert.deepEqual(args.slice(7, -4), ['--monitor', 'fd:3']);
         }
         assert.equal(await readFile(join(cwd, path), 'utf8'), fixture);
       },
@@ -177,7 +174,8 @@ test(
           assert.equal(job.output, 'managed');
           assert.equal(parseShell(job.command)[0], original);
           const args = landstripArgs(job, command);
-          assert.deepEqual(args.slice(1, -4), ['--job-id', args[2]]);
+          assert.deepEqual(args.slice(1, -4), ['--job-id', args[2], '-p', args[4]]);
+          assert.equal(basename(args[4]), 'policy.json');
           assert.match(args[2], /^[0-9a-f]{32}$/);
           return args[2];
         });

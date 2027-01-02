@@ -33,8 +33,9 @@ there.
 
 ## Configure the policy
 
-OpenCode reads these sources in order. Later sources replace shield selections
-and scalar values and extend policy lists:
+OpenCode reads these sources in order. Later sources extend policy lists and
+replace shield selections and other scalar values. For each limit, the lowest
+value wins:
 
 1. Bundled [`sandbox.json`](sandbox.json)
 2. User file: `~/.config/opencode/sandbox.json`
@@ -47,46 +48,61 @@ Invalid values for recognized fields stop execution.
 An absolute `XDG_CONFIG_HOME` replaces `~/.config`. The plugin creates the user
 file from the bundled policy on first use.
 
-The bundled policy allows project writes while protecting `.env`, `.env.*`,
-`*.pem`, `*.key`, and the sandbox and launch files. Each shielded command gets a
-fresh policy. Policy rules take precedence over tool approvals.
+With a shield enabled, the bundled policy allows project writes while protecting
+`.env`, `.env.*`, `*.pem`, `*.key`, and both `sandbox.json` files. Policy rules
+take precedence over tool approvals.
 
 ### Choose shields
 
 Set the host's `shields` list to `[]` for process tracking and resource limits
 without shields. The defaults are `linux.shields: ["container"]`,
-`macos.shields: ["seatbelt"]`, and `windows.shields: ["appcontainer"]` (`lpac`
+`apple.shields: ["seatbelt"]`, and `windows.shields: ["appcontainer"]` (`lpac`
 mode). See [Linux shields] for `machine` prerequisites and layering order.
 
 For `restricted-user`, follow the [Windows setup] and set `windows.shields` to
 `["restricted-user"]`. Set `windows.allowAdditiveGrants` to `true` only if you
 accept that grants add to the account's existing rights.
 
-### Configure launches
+### Set command limits
 
-In `/sandbox`, press Tab to toggle **Launch**. It shows each limit's source and
-flags unsupported limits or invalid files. Press **R** to reload.
-
-Set limits for shell commands in `~/.config/opencode/launch.json` or
-`.opencode/launch.json`. The user file follows `XDG_CONFIG_HOME` like
-`sandbox.json`. Move any `resources` section out of `sandbox.json` and plugin
-options before running commands.
+Set `limits` under `linux`, `apple` (macOS), or `windows` in `sandbox.json` or
+plugin options, not at the top level. Only the current host's limits apply, with
+or without shields. Landstrip uses the shorter of OpenCode's shell timeout and
+`timeoutMs`.
 
 ```json
-{ "resources": { "memory": "2G", "cpu": 0.5, "pids": 64 } }
+{
+  "linux": {
+    "limits": {
+      "memory": "2G",
+      "cpu": 0.5,
+      "pids": 64,
+      "timeoutMs": 30000,
+      "graceMs": 1000
+    }
+  },
+  "apple": {
+    "limits": { "timeoutMs": 30000, "graceMs": 1000 }
+  },
+  "windows": {
+    "limits": { "memory": "2G", "cpu": 0.5, "pids": 64, "timeoutMs": 30000 }
+  }
+}
 ```
 
-Only `resources.memory`, `resources.cpu`, `resources.pids`,
-`supervision.timeoutMs` and `supervision.graceMs` are accepted. The lower limit
-wins, and invalid settings stop the launch. OpenCode controls ownership, working
-directory, transport and standard streams. See [launch settings] and [resource
-limits].
+Each field is optional. Specify memory in bytes or as a size string. The command
+timeout and termination grace period are in milliseconds. See [resource limits]
+for platform support.
+
+In `/sandbox`, press Tab to see **Limits** from the user and project files. The
+pane shows the source of each limit and flags unsupported limits or invalid
+files. Press **R** to reload.
 
 ### Allow network access
 
-By default, network access goes through the HTTP proxy. Add hosts to
-`network.allowedDomains` before launch. `network.deniedDomains` takes
-precedence.
+With a shield enabled, network access goes through the HTTP proxy by default.
+Add hosts to `network.allowedDomains` before launch. `network.deniedDomains`
+takes precedence.
 
 For Windows AppContainer, set `windows.allowLoopback` to `true` to reach the
 proxy. **This also grants access to other local loopback services.**
@@ -157,6 +173,5 @@ Jarkko Sakkinen, [CC BY-SA 4.0]), not third-party interfaces or marks.
 [CC BY-SA 4.0]: https://creativecommons.org/licenses/by-sa/4.0/
 [Linux shields]: https://landstrip.github.io/landstrip.1.html#Linux
 [Windows setup]: https://www.npmjs.com/package/@landstrip/landstrip#windows
-[launch settings]: https://landstrip.github.io/landstrip.1.html#LAUNCH
 [resource limits]: https://landstrip.github.io/landstrip.1.html#Resource_limits
 [landstrip(1)]: https://landstrip.github.io/landstrip.1.html#POLICY
