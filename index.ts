@@ -713,7 +713,13 @@ const plugin: Plugin.Plugin = {
         if (shielded) {
           policy = writeLandstripPolicyFile(
             buildLandstripPolicy({
-              network: config.network,
+              // The Node proxy evaluates domain rules.
+              network: {
+                allowNetwork: network.allowNetwork,
+                allowLocalBinding: network.allowLocalBinding,
+                allowAllUnixSockets: network.allowAllUnixSockets,
+                allowUnixSockets: network.allowUnixSockets,
+              },
               filesystem: config.filesystem,
               macos:
                 darwinLogTag !== undefined

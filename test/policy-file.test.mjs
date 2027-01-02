@@ -26,7 +26,11 @@ test(
         allowWrite: ['dist'],
         denyWriteAlways: ['archive', 'incoming'],
       },
-      network: { allowNetwork: false },
+      network: {
+        allowNetwork: false,
+        allowedDomains: ['example.org'],
+        deniedDomains: ['blocked.example.org'],
+      },
       macos: { allowPty: true, allowMachLookup: ['com.example.project'] },
       windows: { allowLoopback: true },
     };
@@ -77,6 +81,8 @@ test(
         assert.equal(network.allowNetwork, false);
         assert.equal(network.allowLocalBinding, true);
         assert.equal(network.allowAllUnixSockets, false);
+        assert.ok(!('allowedDomains' in network));
+        assert.ok(!('deniedDomains' in network));
         assert.ok(
           Number.isInteger(network.httpProxyPort) &&
             network.httpProxyPort > 0 &&
